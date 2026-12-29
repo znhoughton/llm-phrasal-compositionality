@@ -197,6 +197,29 @@ supp <- bind_rows(
   })))
 w(supp, "suppression.csv")
 
+# ── Whisper single-predictor fitted lines (for the subword appendix figure) ───
+# Population-level line (random intercepts excluded, duration at its mean of 0)
+# with 95% intervals from the posterior draws, over the 1st-99th percentile of
+# the predictor in each model's own final-layer data.
+message("Whisper single-predictor lines...")
+alone_lines <- function(cond) map_dfr(seq_len(nrow(WH)), function(i) {
+  comp <- WH$comp[i]
+  fin  <- wh_slice(comp, cond, need_predic = FALSE) %>% filter(layer == max(layer))
+  map_dfr(c(freq = "log_freq", predic = "log_predic"), function(var) {
+    pred <- if (var == "log_freq") "freq" else "predic"
+    dr <- read_csv(file.path(EXP, "draws", sprintf("whisper_%s_%s_%s_alone_duration.csv.gz", comp, cond, pred)),
+                   show_col_types = FALSE)
+    xv <- fin[[var]][is.finite(fin[[var]])]
+    xs <- seq(quantile(xv, 0.01), quantile(xv, 0.99), length.out = 60)
+    fits <- outer(dr$b_Intercept, rep(1, length(xs))) + outer(dr[[paste0("b_", var)]], xs)
+    tibble(panel = WH$label[i], predictor = if (pred == "freq") "Frequency" else "Predictability",
+           x = xs, fit = colMeans(fits),
+           q025 = apply(fits, 2, quantile, 0.025), q975 = apply(fits, 2, quantile, 0.975))
+  })
+})
+w(alone_lines("subonly"), "alone_lines_wh_subonly.csv")
+w(alone_lines("sub"),     "alone_lines_wh_combined.csv")
+
 # ── Unchanged inputs ──────────────────────────────────────────────────────────
 file.copy("paper/results/babylm_train_log.csv", file.path(OUT, "babylm_train_log.csv"), overwrite = TRUE)
 
