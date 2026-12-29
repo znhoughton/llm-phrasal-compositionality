@@ -65,8 +65,8 @@ preflight() {
   command -v "$RSCRIPT" >/dev/null || fail "Rscript not found ($RSCRIPT); set RSCRIPT=/path/to/Rscript"
 
   "$PY" - <<'EOF' || fail "Python environment incomplete (see above)"
-import importlib, sys
-need = ["torch", "transformers", "tokenizers", "sklearn", "pandas", "numpy",
+import importlib.util, sys
+need =["torch", "transformers", "tokenizers", "sklearn", "pandas", "numpy",
         "spacy", "soundfile", "tqdm", "accelerate"]
 missing = [m for m in need if importlib.util.find_spec(m) is None]
 if missing:
