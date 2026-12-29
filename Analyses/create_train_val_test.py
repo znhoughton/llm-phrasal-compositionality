@@ -78,7 +78,7 @@ import sys
 import numpy as np
 import pandas as pd
 import spacy
-from transformers import AutoTokenizer
+from tokenizer_utils import load_model_tokenizer
 
 # ---------------------------------------------------------------------------
 # CONFIG (defaults; all overridable via CLI — see --help)
@@ -240,22 +240,9 @@ def load_corpus():
 
 def load_tokenizer():
     log.info("Loading tokenizer: %s", MODEL_NAME)
-    try:
-        tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, trust_remote_code=True)
-    except Exception:
-        log.warning("Fast tokenizer failed, falling back to use_fast=False")
-        tokenizer = AutoTokenizer.from_pretrained(
-            MODEL_NAME, use_fast=False, trust_remote_code=True
-        )
-    if not tokenizer.is_fast:
-        sys.exit("A fast tokenizer is required (positions are resolved from "
-                 "character offsets, which slow tokenizers do not provide).")
-    # Token positions are indices into the unpadded sequence; right padding
-    # keeps them valid when the classifier scripts batch with padding=True.
-    tokenizer.padding_side = "right"
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-    return tokenizer
+    # Checked against the model's tokenizer.json (transformers v5 drops the
+    # BabyLM tokenizers' lowercasing otherwise); see tokenizer_utils.py.
+    return load_model_tokenizer(MODEL_NAME, log=log.info)
 
 
 # ---------------------------------------------------------------------------

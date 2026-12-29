@@ -39,7 +39,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_score
 from sklearn.preprocessing import StandardScaler
 from tqdm import tqdm
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM
+
+from tokenizer_utils import load_model_tokenizer
 
 RANDOM_SEED = 964
 MAX_SEQ_LEN = 128
@@ -92,10 +94,8 @@ def load_test(data_root):
 
 def load_model(name):
     log.info("Loading model: %s", name)
-    tok = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
-    tok.padding_side = "right"   # stored positions index the unpadded sequence
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
+    # Must tokenize exactly as the dataset builder did (same helper).
+    tok = load_model_tokenizer(name, log=log.info)
     model = AutoModelForCausalLM.from_pretrained(
         name, torch_dtype=torch.float16, device_map="auto", trust_remote_code=True,
     )

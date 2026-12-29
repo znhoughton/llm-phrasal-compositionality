@@ -82,11 +82,21 @@ print(f"  OK  Python {sys.version.split()[0]} | torch {torch.__version__} | "
       f"{torch.cuda.get_device_name(0)} {total/1e9:.0f} GB ({free/1e9:.0f} GB free)")
 if total < 40e9:
     sys.exit("  GPU has under 40 GB; OLMo-3 7B (fp16) plus other jobs will not fit")
-from transformers import AutoTokenizer
-tok = AutoTokenizer.from_pretrained("znhoughton/opt-babylm-125m-20eps-seed964")
-if not tok.is_fast:
-    sys.exit("  fast tokenizers unavailable (positions need character offsets)")
-print("  OK  spaCy en_core_web_sm, fast tokenizers, Hugging Face reachable")
+import transformers
+sys.path.insert(0, "Analyses")
+from tokenizer_utils import load_model_tokenizer, PROBE_SENTENCES, _raw_tokenizer
+# Each text model's tokenizer must match its own tokenizer.json (transformers
+# v5 silently drops the BabyLM tokenizers' lowercasing otherwise).
+for name in ["allenai/Olmo-3-1025-7B", "znhoughton/opt-babylm-125m-20eps-seed964",
+             "znhoughton/opt-babylm-350m-20eps-seed964", "znhoughton/opt-babylm-1.3b-20eps-seed964"]:
+    load_model_tokenizer(name, log=lambda m: print("  note", m))
+from transformers import WhisperTokenizerFast
+wt, wraw = WhisperTokenizerFast.from_pretrained("openai/whisper-small"), _raw_tokenizer("openai/whisper-small")
+if any(wt(s, add_special_tokens=False)["input_ids"] != wraw.encode(s, add_special_tokens=False).ids
+       for s in PROBE_SENTENCES):
+    sys.exit("  Whisper tokenizer disagrees with its tokenizer.json")
+print(f"  OK  spaCy en_core_web_sm | transformers {transformers.__version__}: "
+      "all 5 tokenizers match their tokenizer.json")
 EOF
 
   "$RSCRIPT" -e '
