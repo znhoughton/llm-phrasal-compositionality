@@ -243,7 +243,11 @@ stage_export
 mv "$STATUS_FILE.tmp" "$STATUS_FILE"
 
 say "Summary ($(( (SECONDS - T0) / 60 )) min total)"
-column -t -s $'\t' "$STATUS_FILE"
+if command -v column >/dev/null 2>&1; then
+  column -t -s $'\t' "$STATUS_FILE"
+else
+  awk -F'\t' '{ printf "%-8s %-26s %-9s %s\n", $1, $2, $3, $4 }' "$STATUS_FILE"
+fi
 if grep -q "^FAILED" "$STATUS_FILE"; then
   echo; echo "Some jobs failed; fix them and rerun this script (finished work is skipped)."
   exit 1
