@@ -1,0 +1,59 @@
+2026-12-29 08:01:15,945 Loading V+up corpus from ../Data/corpus_results.pkl ...
+2026-12-29 08:01:16,311 Loading up-word corpus from ../Data/corpus_results_upwords.pkl ...
+2026-12-29 08:01:16,981 V+up types: 5414 | standalone 'up' sentences: 20000 | up-word types: 8662
+2026-12-29 08:01:16,981 Loading spaCy dependency parser for particle filter ...
+2026-12-29 08:02:24,573 Particle filter: kept 3240 / 20000 sentences
+2026-12-29 08:02:24,596 Unique up-word types: 8662 (one sentence each)
+2026-12-29 08:02:24,620 Loading tokenizer: allenai/Olmo-3-1025-7B
+2026-12-29 08:02:24,700 HTTP Request: HEAD https://huggingface.co/allenai/Olmo-3-1025-7B/resolve/main/config.json "HTTP/1.1 307 Temporary Redirect"
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-29 08:02:24,701 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-29 08:02:24,744 HTTP Request: HEAD https://huggingface.co/api/resolve-cache/models/allenai/Olmo-3-1025-7B/a81bae42db3975be1671e27b9c9a56da1a9f980f/config.json?%2Fallenai%2FOlmo-3-1025-7B%2Fresolve%2Fmain%2Fconfig.json=&etag=%225e1778fbc278e8f47217ba485e9a075689207f0f%22 "HTTP/1.1 200 OK"
+2026-12-29 08:02:25,006 HTTP Request: HEAD https://huggingface.co/allenai/Olmo-3-1025-7B/resolve/main/tokenizer_config.json "HTTP/1.1 307 Temporary Redirect"
+2026-12-29 08:02:25,057 HTTP Request: HEAD https://huggingface.co/api/resolve-cache/models/allenai/Olmo-3-1025-7B/a81bae42db3975be1671e27b9c9a56da1a9f980f/tokenizer_config.json?%2Fallenai%2FOlmo-3-1025-7B%2Fresolve%2Fmain%2Ftokenizer_config.json=&etag=%225599723dac37d9f0b7e496de66d15e0a762babe9%22 "HTTP/1.1 200 OK"
+2026-12-29 08:02:25,160 HTTP Request: HEAD https://huggingface.co/allenai/Olmo-3-1025-7B/resolve/main/tokenizer_config.json "HTTP/1.1 307 Temporary Redirect"
+2026-12-29 08:02:25,182 HTTP Request: HEAD https://huggingface.co/api/resolve-cache/models/allenai/Olmo-3-1025-7B/a81bae42db3975be1671e27b9c9a56da1a9f980f/tokenizer_config.json?%2Fallenai%2FOlmo-3-1025-7B%2Fresolve%2Fmain%2Ftokenizer_config.json=&etag=%225599723dac37d9f0b7e496de66d15e0a762babe9%22 "HTTP/1.1 200 OK"
+2026-12-29 08:02:25,228 HTTP Request: GET https://huggingface.co/api/models/allenai/Olmo-3-1025-7B/tree/main/additional_chat_templates?recursive=false&expand=false "HTTP/1.1 404 Not Found"
+2026-12-29 08:02:25,277 HTTP Request: GET https://huggingface.co/api/models/allenai/Olmo-3-1025-7B/tree/main?recursive=true&expand=false "HTTP/1.1 200 OK"
+2026-12-29 08:02:26,046 HTTP Request: GET https://huggingface.co/api/models/allenai/Olmo-3-1025-7B "HTTP/1.1 200 OK"
+2026-12-29 08:02:26,063 ============================================================
+2026-12-29 08:02:26,063 RESOLVING TOKEN POSITIONS
+2026-12-29 08:02:26,064 ============================================================
+2026-12-29 08:02:26,064   Standalone 'up' ...
+2026-12-29 08:02:26,389   Standalone 'up' resolution: 2000 resolved, 0 dropped (no token that is exactly 'up' at the parsed occurrence)
+2026-12-29 08:02:26,389     Train: 1000 | Val: 1000
+2026-12-29 08:02:26,389   Up-within-word ...
+2026-12-29 08:02:27,791   Up-word resolution: 2000 resolved, 164 dropped (no single token covering the target word's 'up')
+2026-12-29 08:02:27,792     Train: 1000 | Val: 1000
+2026-12-29 08:02:27,792   Other tokens (from standalone 'up' sentences) ...
+2026-12-29 08:02:28,900     Train: 1000 | Val: 1000
+2026-12-29 08:02:28,900   Other tokens (from up-within-word sentences) ...
+2026-12-29 08:02:30,170     Train: 1000 | Val: 1000
+2026-12-29 08:02:30,170   Class balance -- Train pos: 2000 | Train neg: 2000 | Val pos: 2000 | Val neg: 2000
+2026-12-29 08:02:30,170   V+up test set ...
+2026-12-29 08:02:30,172     4082 types included, 1332 excluded (< 20 sentences)
+2026-12-29 08:02:50,801   10 types have fewer than 20 verified sentences
+2026-12-29 08:02:50,801   V+up position resolution: dropped 407/81898 sentences with no verified <verb> up match
+2026-12-29 08:02:50,843 Loading corpus stats from ../Data/olmo_corpus_stats.pkl ...
+2026-12-29 08:02:50,869   Corpus frequencies: 5662 types | Predictability: 5660 types
+2026-12-29 08:02:51,118 ============================================================
+2026-12-29 08:02:51,118 SAVING Data_upsubword
+2026-12-29 08:02:51,118 ============================================================
+2026-12-29 08:02:51,793   train.csv: 4000 rows (label=1: 2000, label=0: 2000)
+2026-12-29 08:02:51,793   val.csv:   4000 rows (label=1: 2000, label=0: 2000)
+2026-12-29 08:02:51,795   test.csv:  81491 rows, 4076 V+up types
+2026-12-29 08:02:51,795 ============================================================
+2026-12-29 08:02:51,795 SAVING Data_up
+2026-12-29 08:02:51,795 ============================================================
+2026-12-29 08:02:52,424   train.csv: 2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:52,425   val.csv:   2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:52,427   test.csv:  81491 rows, 4076 V+up types (copied)
+2026-12-29 08:02:52,427 ============================================================
+2026-12-29 08:02:52,427 SAVING Data_upsubword_only
+2026-12-29 08:02:52,427 ============================================================
+2026-12-29 08:02:53,077   train.csv: 2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:53,078   val.csv:   2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:53,078   standalone_check.csv: 2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:53,078 ============================================================
+2026-12-29 08:02:53,078 Done.
+2026-12-29 08:02:53,078 ============================================================

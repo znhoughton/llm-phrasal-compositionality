@@ -1,0 +1,32 @@
+nohup: ignoring input
+
+[2026-12-29 08:00:07] Preflight checks
+Traceback (most recent call last):
+  File "<stdin>", line 9, in <module>
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/spacy/__init__.py", line 13, in <module>
+    from . import pipeline  # noqa: F401
+    ^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/spacy/pipeline/__init__.py", line 1, in <module>
+    from .attributeruler import AttributeRuler
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/spacy/pipeline/attributeruler.py", line 8, in <module>
+    from .. import util
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/spacy/util.py", line 46, in <module>
+    from packaging.requirements import Requirement
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/packaging/requirements.py", line 8, in <module>
+    from ._parser import parse_requirement as _parse_requirement
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/packaging/_parser.py", line 12, in <module>
+    from ._tokenizer import DEFAULT_RULES, Tokenizer
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/packaging/_tokenizer.py", line 8, in <module>
+    from .specifiers import Specifier
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/packaging/specifiers.py", line 18, in <module>
+    from .utils import canonicalize_version
+  File "/opt/modeling/zhoughton/envs/propsensity_eval/lib/python3.12/site-packages/packaging/utils.py", line 13, in <module>
+    BuildTag = Union[Tuple[()], Tuple[int, str]]
+                     ~~~~~^^^^
+  File "/opt/modeling/zhoughton/.pyenv/versions/3.12.4/lib/python3.12/typing.py", line 395, in inner
+    return _caches[func](*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/modeling/zhoughton/.pyenv/versions/3.12.4/lib/python3.12/typing.py", line 1575, in __getitem__
+    params = tuple(_type_check(p, msg) for p in params)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt

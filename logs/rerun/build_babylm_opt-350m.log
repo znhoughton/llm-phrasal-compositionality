@@ -1,0 +1,57 @@
+2026-12-29 08:01:15,911 Loading V+up corpus from ../Data/corpus_results.pkl ...
+2026-12-29 08:01:16,311 Loading up-word corpus from ../Data/corpus_results_upwords.pkl ...
+2026-12-29 08:01:16,981 V+up types: 5414 | standalone 'up' sentences: 20000 | up-word types: 8662
+2026-12-29 08:01:16,981 Loading spaCy dependency parser for particle filter ...
+2026-12-29 08:02:23,395 Particle filter: kept 3240 / 20000 sentences
+2026-12-29 08:02:23,418 Unique up-word types: 8662 (one sentence each)
+2026-12-29 08:02:23,441 Loading tokenizer: znhoughton/opt-babylm-350m-20eps-seed964
+2026-12-29 08:02:23,531 HTTP Request: HEAD https://huggingface.co/znhoughton/opt-babylm-350m-20eps-seed964/resolve/main/config.json "HTTP/1.1 307 Temporary Redirect"
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-29 08:02:23,532 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-29 08:02:23,582 HTTP Request: HEAD https://huggingface.co/api/resolve-cache/models/znhoughton/opt-babylm-350m-20eps-seed964/f666d01acf4ca7a9da7bcf3c4019a577bca71c74/config.json?%2Fznhoughton%2Fopt-babylm-350m-20eps-seed964%2Fresolve%2Fmain%2Fconfig.json=&etag=%22d42f027f014ba45ee2f1d86f914fa4b350303aae%22 "HTTP/1.1 200 OK"
+2026-12-29 08:02:23,832 HTTP Request: HEAD https://huggingface.co/znhoughton/opt-babylm-350m-20eps-seed964/resolve/main/tokenizer_config.json "HTTP/1.1 307 Temporary Redirect"
+2026-12-29 08:02:23,879 HTTP Request: HEAD https://huggingface.co/api/resolve-cache/models/znhoughton/opt-babylm-350m-20eps-seed964/f666d01acf4ca7a9da7bcf3c4019a577bca71c74/tokenizer_config.json?%2Fznhoughton%2Fopt-babylm-350m-20eps-seed964%2Fresolve%2Fmain%2Ftokenizer_config.json=&etag=%22f2fa02e17ce6ea34f850d20cec18070bbb427353%22 "HTTP/1.1 200 OK"
+2026-12-29 08:02:23,935 HTTP Request: GET https://huggingface.co/api/models/znhoughton/opt-babylm-350m-20eps-seed964/tree/main/additional_chat_templates?recursive=false&expand=false "HTTP/1.1 404 Not Found"
+2026-12-29 08:02:24,001 HTTP Request: GET https://huggingface.co/api/models/znhoughton/opt-babylm-350m-20eps-seed964/tree/main?recursive=true&expand=false "HTTP/1.1 200 OK"
+2026-12-29 08:02:24,117 ============================================================
+2026-12-29 08:02:24,117 RESOLVING TOKEN POSITIONS
+2026-12-29 08:02:24,117 ============================================================
+2026-12-29 08:02:24,117   Standalone 'up' ...
+[transformers] Ignoring clean_up_tokenization_spaces=True for BPE tokenizer GPT2Tokenizer. The clean_up_tokenization post-processing step is designed for WordPiece tokenizers and is destructive for BPE (it strips spaces before punctuation). Set clean_up_tokenization_spaces=False to suppress this warning, or set clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output=True to force cleanup anyway.
+2026-12-29 08:02:24,450   Standalone 'up' resolution: 2000 resolved, 63 dropped (no token that is exactly 'up' at the parsed occurrence)
+2026-12-29 08:02:24,450     Train: 1000 | Val: 1000
+2026-12-29 08:02:24,450   Up-within-word ...
+2026-12-29 08:02:28,423   Up-word resolution: 2000 resolved, 4307 dropped (no single token covering the target word's 'up')
+2026-12-29 08:02:28,423     Train: 1000 | Val: 1000
+2026-12-29 08:02:28,423   Other tokens (from standalone 'up' sentences) ...
+2026-12-29 08:02:29,970     Train: 1000 | Val: 1000
+2026-12-29 08:02:29,971   Other tokens (from up-within-word sentences) ...
+2026-12-29 08:02:31,673     Train: 1000 | Val: 1000
+2026-12-29 08:02:31,673   Class balance -- Train pos: 2000 | Train neg: 2000 | Val pos: 2000 | Val neg: 2000
+2026-12-29 08:02:31,673   V+up test set ...
+2026-12-29 08:02:31,674     4082 types included, 1332 excluded (< 20 sentences)
+2026-12-29 08:02:57,483   135 types have fewer than 20 verified sentences
+2026-12-29 08:02:57,483   V+up position resolution: dropped 5499/86453 sentences with no verified <verb> up match
+2026-12-29 08:02:57,562 Loading corpus stats from ../Data/babylm_corpus_stats.pkl ...
+2026-12-29 08:02:57,566   Corpus frequencies: 4400 types | Predictability: 1098 types
+2026-12-29 08:02:57,815 ============================================================
+2026-12-29 08:02:57,815 SAVING Data_upsubword
+2026-12-29 08:02:57,815 ============================================================
+2026-12-29 08:02:58,392   train.csv: 4000 rows (label=1: 2000, label=0: 2000)
+2026-12-29 08:02:58,392   val.csv:   4000 rows (label=1: 2000, label=0: 2000)
+2026-12-29 08:02:58,394   test.csv:  80954 rows, 4073 V+up types
+2026-12-29 08:02:58,394 ============================================================
+2026-12-29 08:02:58,394 SAVING Data_up
+2026-12-29 08:02:58,394 ============================================================
+2026-12-29 08:02:58,942   train.csv: 2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:58,943   val.csv:   2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:58,945   test.csv:  80954 rows, 4073 V+up types (copied)
+2026-12-29 08:02:58,945 ============================================================
+2026-12-29 08:02:58,945 SAVING Data_upsubword_only
+2026-12-29 08:02:58,945 ============================================================
+2026-12-29 08:02:59,513   train.csv: 2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:59,514   val.csv:   2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:59,514   standalone_check.csv: 2000 rows (label=1: 1000, label=0: 1000)
+2026-12-29 08:02:59,514 ============================================================
+2026-12-29 08:02:59,514 Done.
+2026-12-29 08:02:59,514 ============================================================
