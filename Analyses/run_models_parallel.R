@@ -174,74 +174,19 @@ whisper_first_ftp <- whisper_first %>% filter(!is.na(log_predic)) %>%
   mutate(c_log_freq = c(scale(log_freq)), c_log_predic = c(scale(log_predic))) %>% ungroup()
 
 # ---- Duration control (reviewer-requested, ARR 2026 May, Y2UE) -------------
-# "up" duration (up_end - up_start) isn't saved in all_layers_results.csv --
-# it's computed internally during feature extraction (run_whisper_classifier.py)
-# but dropped before writing the per-layer CSVs. We reconstruct it from the
-# raw dataset.csv using the exact same deterministic selection logic as
-# build_splits() in that script: filter to label == "vup", keep types with
-# >= MIN_FREQ_VUP occurrences, take the first N_TEST_PER_TYPE rows per type
-# in their original (unshuffled) file order.
-#
-# The reconstructed rows are matched back to all_layers_results.csv by
-# position within each (layer, verb_up) block (via .pos above), not by row
-# content, since the saved CSVs retain no row ID. Where a V+up type's row
-# count doesn't match between the reconstruction and the saved data (some
-# row(s) were dropped during extraction -- e.g. a failed audio read, or for
-# the decoder, no matching token in the tokenized transcript), we cannot tell
-# *which* occurrence(s) were dropped, so that type is excluded from the
-# duration analysis rather than guessed at.
-message("Reconstructing 'up' duration for Whisper items...")
-
-MIN_FREQ_VUP    <- 5L
-N_TEST_PER_TYPE <- 20L
-
-wh_dataset <- read_csv("../Data/whisper/dataset.csv", show_col_types = FALSE)
-vup_df     <- wh_dataset %>% filter(label == "vup")
-qualifying <- vup_df %>% count(verb_up, name = "n") %>%
-  filter(n >= MIN_FREQ_VUP) %>% pull(verb_up)
-
-recon_duration <- vup_df %>%
-  filter(verb_up %in% qualifying) %>%
-  group_by(verb_up) %>%
-  slice_head(n = N_TEST_PER_TYPE) %>%
-  mutate(.pos = row_number(), duration = up_end - up_start) %>%
-  ungroup() %>%
-  select(verb_up, .pos, duration)
-
-attach_duration <- function(df, comp_name) {
-  ref_layer <- min(df$layer)
-  ref       <- df %>% filter(layer == ref_layer)
-
-  counts <- inner_join(
-    recon_duration %>% count(verb_up, name = "n_recon"),
-    ref             %>% count(verb_up, name = "n_saved"),
-    by = "verb_up"
-  )
-  mismatched <- counts %>% filter(n_recon != n_saved)
-  if (nrow(mismatched) > 0) {
-    message(sprintf(
-      "  [%s] %d/%d V+up types have mismatched row counts (rows dropped during extraction); excluding them from the duration analysis.",
-      comp_name, nrow(mismatched), nrow(counts)
-    ))
-  }
-  good_types <- counts %>% filter(n_recon == n_saved) %>% pull(verb_up)
-
-  out <- df %>% left_join(
-    recon_duration %>% filter(verb_up %in% good_types),
-    by = c("verb_up", ".pos")
-  )
-
-  n_assigned <- out %>% filter(layer == ref_layer) %>% summarise(n = sum(!is.na(duration))) %>% pull(n)
-  message(sprintf(
-    "  [%s] duration assigned for %d/%d reference-layer rows (%d/%d V+up types retained).",
-    comp_name, n_assigned, nrow(ref), length(good_types), nrow(counts)
-  ))
-  out
-}
+# "up" duration (up_end - up_start) of each test item. Results written by the
+# current run_whisper_classifier.py carry utt_id/up_start/up_end per row, so
+# duration is read directly. Older results carry no row ID, so whisper_duration.R
+# matches them by (verb_up, position) to the test.csv that same run wrote: the
+# exact filtered rows it scored, in order. (An earlier version rebuilt these rows
+# from the unfiltered dataset.csv, which shifted most durations onto the wrong
+# clip; see whisper_duration.R.)
+message("Attaching 'up' duration to Whisper items...")
+source("whisper_duration.R")
 
 whisper_all_dur <- bind_rows(
-  attach_duration(encoder, "encoder"),
-  attach_duration(decoder, "decoder")
+  attach_duration(encoder, "encoder", "../Data/whisper/test.csv"),
+  attach_duration(decoder, "decoder", "../Data/whisper/test.csv")
 )
 
 whisper_final_duration_ftp <- whisper_all_dur %>%
@@ -274,14 +219,14 @@ whisper_first_ftp_sub <- whisper_first_sub %>% filter(!is.na(log_predic)) %>%
   mutate(c_log_freq = c(scale(log_freq)), c_log_predic = c(scale(log_predic))) %>% ungroup()
 
 # Duration reconstruction for the subword condition's final-layer single-
-# predictor models (mirrors whisper_final_duration_ftp above, built from the
-# same attach_duration() / recon_duration used for the indep condition).
+# predictor models (mirrors whisper_final_duration_ftp above, via the same
+# attach_duration() used for the indep condition, with the subword run's test.csv).
 # frequency-alone uses the unfiltered whisper_final_sub (matching FREQ_FORM's
 # broader dataset, no predictability-validity requirement); predictability-
 # alone filters to valid predictability, matching PREDIC_FORM.
 whisper_all_sub_dur <- bind_rows(
-  attach_duration(encoder_sub, "encoder_sub"),
-  attach_duration(decoder_sub, "decoder_sub")
+  attach_duration(encoder_sub, "encoder_sub", "../Data/whisper_subword/test.csv"),
+  attach_duration(decoder_sub, "decoder_sub", "../Data/whisper_subword/test.csv")
 ) %>% mutate(component = factor(component, levels = c("encoder", "decoder")))
 
 whisper_final_sub_dur <- whisper_all_sub_dur %>%

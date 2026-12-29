@@ -8,8 +8,15 @@ model's hidden states to distinguish the "up" morpheme (standalone particle
   Positive (label=1): standalone "up" + tokens containing "up" as a subword
   Negative (label=0): random other token from the same sentences
 
+Also used for the subword-only probe (DATA_DIR = Data_upsubword_only), whose
+positives are up-within-word tokens only. When DATA_DIR contains
+standalone_check.csv, each layer's probe also scores those held-out
+prepositional "up" rows and their negatives (never trained on), and the
+accuracies are written to layer_metadata.json as check_up_acc /
+check_other_acc.
+
 Reads pre-built datasets from DATA_DIR (produced by create_train_val_test.py):
-    train.csv, val.csv, test.csv
+    train.csv, val.csv, test.csv[, standalone_check.csv]
 
 Per-layer outputs saved to DATA_DIR:
     layer_XX.csv, layer_XX_plot.png, all_layers_results.csv, layer_metadata.json
@@ -102,6 +109,11 @@ def load_model():
         tokenizer = AutoTokenizer.from_pretrained(
             MODEL_NAME, use_fast=False, trust_remote_code=True
         )
+    # Stored token positions index the unpadded sequence; right padding keeps
+    # them valid inside padded batches.
+    tokenizer.padding_side = "right"
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
     if LOAD_IN_8BIT:
         model = AutoModelForCausalLM.from_pretrained(
             MODEL_NAME, load_in_8bit=True, device_map="auto"
@@ -518,6 +530,19 @@ def main():
     val_all = extract_all_layers_records(
         val_records, model, tokenizer, n_layers, desc="Val"
     )
+    # Optional held-out standalone-"up" check (present for the subword-only probe).
+    check_all  = None
+    check_path = os.path.join(DATA_DIR, "standalone_check.csv")
+    if os.path.exists(check_path):
+        check_df = pd.read_csv(check_path)
+        check_records = list(zip(
+            check_df["sentence"], check_df["token_position"].astype(int), check_df["label"],
+        ))
+        log.info("Extracting standalone-check embeddings (%d rows) ...", len(check_records))
+        check_all = extract_all_layers_records(
+            check_records, model, tokenizer, n_layers, desc="Standalone check"
+        )
+
     log.info("Extracting test (V+up) embeddings (single pass, all layers) ...")
     vup_all = extract_all_layers_vup(vup_positions, model, tokenizer, n_layers)
 
@@ -535,6 +560,23 @@ def main():
 
         clf, scaler, metrics = train_classifier(X_train, y_train, X_val, y_val)
 
+        check_metrics = {}
+        if check_all is not None:
+            X_ck, y_ck = check_all[layer_idx]
+            X_ck_sc    = scaler.transform(X_ck)
+            ck_pred    = clf.predict(X_ck_sc)
+            ck_logit   = clf.decision_function(X_ck_sc)
+            check_metrics = {
+                "check_n_up":          int((y_ck == 1).sum()),
+                "check_n_other":       int((y_ck == 0).sum()),
+                "check_up_acc":        round(float((ck_pred[y_ck == 1] == 1).mean()), 6),
+                "check_other_acc":     round(float((ck_pred[y_ck == 0] == 0).mean()), 6),
+                "check_up_mean_logit": round(float(ck_logit[y_ck == 1].mean()), 6),
+            }
+            log.info("  Standalone check: up recognized %.3f | other rejected %.3f",
+                     check_metrics["check_up_acc"], check_metrics["check_other_acc"])
+            del check_all[layer_idx]
+
         layer_metadata.append({
             "layer":            layer_idx,
             "train_n_positive": metrics["n_train_pos"],
@@ -548,6 +590,7 @@ def main():
             "val_acc":          round(metrics["val_acc"],   6),
             "val_up_acc":       round(metrics["up_acc"],    6),
             "val_other_acc":    round(metrics["other_acc"], 6),
+            **check_metrics,
         })
 
         layer_df = evaluate_vup(clf, scaler, vup_positions, vup_embeddings, vup_freq, vup_predic, layer_idx)

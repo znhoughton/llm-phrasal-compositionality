@@ -68,19 +68,13 @@ attach_predic <- function(df) {
 encoder_raw <- load_whisper_component("../Data/whisper_subword/encoder/all_layers_results.csv", "encoder")
 decoder_raw <- load_whisper_component("../Data/whisper_subword/decoder/all_layers_results.csv", "decoder")
 
-# ---- Dedup key: exact same audio clip, reconstructed from the SHARED
-# Data/whisper/dataset.csv (subword has no dataset.csv of its own -- same
-# V+up test items, only the classifier differs), matched back by (verb_up, .pos).
-wh_dataset <- read_csv("../Data/whisper/dataset.csv", show_col_types = FALSE)
-vup_df     <- wh_dataset %>% filter(label == "vup")
-qualifying <- vup_df %>% count(verb_up, name = "n") %>% filter(n >= MIN_FREQ_VUP) %>% pull(verb_up)
-
-test_items <- vup_df %>%
-  filter(verb_up %in% qualifying) %>%
-  group_by(verb_up) %>%
-  slice_head(n = N_TEST_PER_TYPE) %>%
-  mutate(.pos = row_number()) %>%
-  ungroup()
+# ---- Dedup key: exact same audio clip, taken from the subword run's own
+# test.csv (the exact filtered rows it scored, in order) and matched back by
+# (verb_up, .pos). Rebuilding these rows from the unfiltered dataset.csv, as an
+# earlier version did, shifts positions (see whisper_duration.R).
+source("whisper_duration.R")
+test_items <- whisper_test_items("../Data/whisper_subword/test.csv")
+qualifying <- unique(as.character(test_items$verb_up))
 
 n_test_total <- nrow(test_items)
 n_dup_rows   <- test_items %>% add_count(verb_up, utt_id, up_start, up_end) %>% filter(n > 1) %>% nrow()
@@ -111,10 +105,8 @@ decoder <- attach_predic(decoder_raw)
 encoder_dd <- attach_predic(encoder_dedup)
 decoder_dd <- attach_predic(decoder_dedup)
 
-recon_duration <- vup_df %>%
-  filter(verb_up %in% qualifying) %>%
-  group_by(verb_up) %>% slice_head(n = N_TEST_PER_TYPE) %>%
-  mutate(.pos = row_number(), duration = up_end - up_start) %>% ungroup() %>%
+recon_duration <- test_items %>%
+  mutate(duration = up_end - up_start) %>%
   select(verb_up, .pos, duration)
 
 attach_duration <- function(df) {

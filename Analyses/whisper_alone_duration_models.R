@@ -56,30 +56,15 @@ load_whisper_component <- function(path, comp) {
     filter(is.finite(log_predic)) %>% select(-verb_up_chr)
 }
 
-wh_dataset <- read_csv("../Data/whisper/dataset.csv", show_col_types = FALSE)
-vup_df     <- wh_dataset %>% filter(label == "vup")
-qualifying <- vup_df %>% count(verb_up, name = "n") %>% filter(n >= MIN_FREQ_VUP) %>% pull(verb_up)
-recon_duration <- vup_df %>%
-  filter(verb_up %in% qualifying) %>%
-  group_by(verb_up) %>% slice_head(n = N_TEST_PER_TYPE) %>%
-  mutate(.pos = row_number(), duration = up_end - up_start) %>% ungroup() %>%
-  select(verb_up, .pos, duration)
-
-attach_duration <- function(df) {
-  ref_layer <- min(df$layer)
-  ref <- df %>% filter(layer == ref_layer)
-  counts <- inner_join(
-    recon_duration %>% count(verb_up, name = "n_recon"),
-    ref %>% count(verb_up, name = "n_saved"), by = "verb_up"
-  )
-  good_types <- counts %>% filter(n_recon == n_saved) %>% pull(verb_up)
-  df %>% left_join(recon_duration %>% filter(verb_up %in% good_types), by = c("verb_up", ".pos"))
-}
+# Duration comes from whisper_duration.R: read from each row (current runs)
+# or matched to the run's own test.csv (older runs). The earlier block here
+# rebuilt rows from the UNFILTERED dataset.csv and misassigned most durations.
+source("whisper_duration.R")
 
 build_final_ftp <- function(enc_path, dec_path) {
   encoder <- load_whisper_component(enc_path, "encoder")
   decoder <- load_whisper_component(dec_path, "decoder")
-  bind_rows(attach_duration(encoder), attach_duration(decoder)) %>%
+  bind_rows(attach_duration(encoder, "encoder", whisper_test_csv(enc_path)), attach_duration(decoder, "decoder", whisper_test_csv(dec_path))) %>%
     mutate(component = factor(component, levels = WH_COMPONENTS)) %>%
     filter(layer == WH_FINAL_LAYER, !is.na(log_predic), !is.na(duration)) %>%
     group_by(component) %>%

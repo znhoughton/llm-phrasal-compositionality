@@ -102,6 +102,11 @@ def load_model():
         tokenizer = AutoTokenizer.from_pretrained(
             MODEL_NAME, use_fast=False, trust_remote_code=True
         )
+    # Stored token positions index the unpadded sequence; right padding keeps
+    # them valid inside padded batches.
+    tokenizer.padding_side = "right"
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
     if LOAD_IN_8BIT:
         model = AutoModelForCausalLM.from_pretrained(
             MODEL_NAME, load_in_8bit=True, device_map="auto"

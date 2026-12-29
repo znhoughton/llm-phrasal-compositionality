@@ -54,31 +54,10 @@ load_whisper_component = function(path, comp) {
 MIN_FREQ_VUP    = 5L
 N_TEST_PER_TYPE = 20L
 
-wh_dataset = read_csv("../Data/whisper/dataset.csv", show_col_types = FALSE)
-vup_df     = wh_dataset %>% filter(label == "vup")
-qualifying = vup_df %>% count(verb_up, name = "n") %>%
-  filter(n >= MIN_FREQ_VUP) %>% pull(verb_up)
-
-recon_duration = vup_df %>%
-  filter(verb_up %in% qualifying) %>%
-  group_by(verb_up) %>%
-  slice_head(n = N_TEST_PER_TYPE) %>%
-  mutate(.pos = row_number(), duration = up_end - up_start) %>%
-  ungroup() %>%
-  select(verb_up, .pos, duration)
-
-attach_duration = function(df, comp_name) {
-  ref_layer = min(df$layer); ref = df %>% filter(layer == ref_layer)
-  counts = inner_join(recon_duration %>% count(verb_up, name = "n_recon"),
-                       ref %>% count(verb_up, name = "n_saved"), by = "verb_up")
-  good_types = counts %>% filter(n_recon == n_saved) %>% pull(verb_up)
-  out = df %>% left_join(recon_duration %>% filter(verb_up %in% good_types), by = c("verb_up", ".pos")) %>%
-    mutate(verb_up = factor(verb_up))  # re-join drops factor-ness; restore it
-  n_assigned = out %>% filter(layer == ref_layer) %>% summarise(n = sum(!is.na(duration))) %>% pull(n)
-  message(sprintf("  [%s] duration assigned for %d/%d reference-layer rows (%d/%d V+up types retained).",
-                   comp_name, n_assigned, nrow(ref), length(good_types), nrow(counts)))
-  out
-}
+# Duration comes from whisper_duration.R: read from each row (current runs)
+# or matched to the run's own test.csv (older runs). The earlier block here
+# rebuilt rows from the UNFILTERED dataset.csv and misassigned most durations.
+source("whisper_duration.R")
 
 fit_condition = function(condition_label, data_dir_fn, freq_name_fn, predic_name_fn) {
   message("== ", condition_label, " ==")
@@ -86,7 +65,7 @@ fit_condition = function(condition_label, data_dir_fn, freq_name_fn, predic_name
   decoder = load_whisper_component(data_dir_fn("decoder"), "decoder")
 
   message("Reconstructing duration (all layers)...")
-  all_dur = bind_rows(attach_duration(encoder, "encoder"), attach_duration(decoder, "decoder")) %>%
+  all_dur = bind_rows(attach_duration(encoder, "encoder", whisper_test_csv(data_dir_fn("encoder"))), attach_duration(decoder, "decoder", whisper_test_csv(data_dir_fn("decoder")))) %>%
     mutate(component = factor(component, levels = WH_COMPONENTS))
 
   ftp_dur = all_dur %>%

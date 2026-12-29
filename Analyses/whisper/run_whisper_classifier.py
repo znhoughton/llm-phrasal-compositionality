@@ -52,7 +52,9 @@ import torch
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_score
 from sklearn.preprocessing import StandardScaler
-from transformers import WhisperForConditionalGeneration, WhisperProcessor
+from transformers import (
+    WhisperForConditionalGeneration, WhisperProcessor, WhisperTokenizerFast,
+)
 from tqdm import tqdm
 
 # ---------------------------------------------------------------------------
@@ -129,6 +131,15 @@ def parse_args():
              "instances for classifier training/validation only (Experiment 2 "
              "replication) -- the V+up test set is unaffected. Default: None "
              "(Experiment 1 behavior, unchanged).",
+    )
+    parser.add_argument(
+        "--subword-only", action="store_true",
+        help="Requires --subword-dataset. Train/validate on up-within-word "
+             "positives (and their negatives) ONLY, dropping the standalone-'up' "
+             "positives; the held-out standalone validation rows are instead "
+             "scored per layer as a recognition check (check_up_acc / "
+             "check_other_acc in layer_metadata.json). Default out-dir: "
+             "'<data-dir>_subword_only'.",
     )
     parser.add_argument(
         "--out-dir", default=None,
@@ -294,7 +305,7 @@ def drop_ambiguous_neg_word_rows(df):
 # SPLITS
 # ---------------------------------------------------------------------------
 
-def build_splits(df, subword_df=None):
+def build_splits(df, subword_df=None, subword_only=False):
     """
     subword_df: optional DataFrame from dataset_subword.csv (label="subword_up",
     upword_type=<word>). If provided, up-word types are first restricted to
@@ -390,13 +401,22 @@ def build_splits(df, subword_df=None):
         subword_train["target"] = 1
         subword_val["target"]   = 1
 
-        train_pos = pd.concat([train_pos, subword_train], ignore_index=True)
-        val_pos   = pd.concat([val_pos, subword_val], ignore_index=True)
+        if subword_only:
+            # The standalone validation rows become the held-out recognition
+            # check; the probe trains and validates on up-within-word only.
+            standalone_val = val_pos
+            train_pos = subword_train
+            val_pos   = subword_val
+        else:
+            train_pos = pd.concat([train_pos, subword_train], ignore_index=True)
+            val_pos   = pd.concat([val_pos, subword_val], ignore_index=True)
+        n_std_tr = 0 if subword_only else N_TRAIN
+        n_std_va = 0 if subword_only else N_VAL
         log.info(
-            "Combined positives — Train: %d (%d standalone + %d subword from %d types) | "
+            "Positives — Train: %d (%d standalone + %d subword from %d types) | "
             "Val: %d (%d standalone + %d subword from %d types)",
-            len(train_pos), N_TRAIN, len(subword_train), len(train_types),
-            len(val_pos), N_VAL, len(subword_val), len(val_types),
+            len(train_pos), n_std_tr, len(subword_train), len(train_types),
+            len(val_pos), n_std_va, len(subword_val), len(val_types),
         )
 
     def make_neg(rows):
@@ -413,11 +433,16 @@ def build_splits(df, subword_df=None):
         frac=1, random_state=RANDOM_SEED
     ).reset_index(drop=True)
 
+    check_df = None
+    if subword_only:
+        check_df = pd.concat([standalone_val, make_neg(standalone_val)]).reset_index(drop=True)
+
     log.info(
-        "Train: %d | Val: %d | Test types: %d (%d rows)",
+        "Train: %d | Val: %d | Test types: %d (%d rows)%s",
         len(train_df), len(val_df), len(qualifying), len(test_df),
+        f" | Standalone check: {len(check_df)}" if check_df is not None else "",
     )
-    return train_df, val_df, test_df, qualifying, dict(vup_counts)
+    return train_df, val_df, test_df, qualifying, dict(vup_counts), check_df
 
 
 # ---------------------------------------------------------------------------
@@ -436,24 +461,77 @@ def find_word_token_ids(processor, word):
     return ids
 
 
-def find_subword_up_position(processor, tokens):
+_WHOLE_UP_RE = re.compile(r"(?<![a-z])up(?![a-z])", re.IGNORECASE)
+
+
+def _whole_word_spans(word, text):
+    pat = r"(?<![a-z])" + re.escape(word) + r"(?![a-z])"
+    return [m.span() for m in re.finditer(pat, text, flags=re.IGNORECASE)]
+
+
+def resolve_decoder_position(fast_tok, decoder_ids, row, target_val):
     """
-    For subword_up rows: find the position of the LAST token in the decoder
-    sequence whose decoded string contains "up" as a substring. Mirrors
-    resolve_upword_positions() in create_train_val_test.py exactly (same
-    "scan backward, take first hit" rule), since there's no fixed token-id
-    set to look up -- unlike standalone "up", the up-containing word (e.g.
-    "update") may tokenize into a completely different BPE piece depending
-    on the specific word and its context.
+    Decoder index of this row's OWN target token, located by character
+    offsets in the transcript (mirrors create_train_val_test.py):
+      - vup:        the "up" ending the row's own verb_up occurrence
+      - word_up:    the single whole-word "up" (the filters guarantee one)
+      - subword_up: the single up-containing word's "up", which one token
+                    must fully cover (e.g. "s|up|port"; "u|pl" -> None)
+      - negative:   the first token of the row's neg_word occurrence
+    The old lookup matched token ids anywhere in the sequence, so it could
+    land on the "up" piece of "uproar"/"whereupon", or on a piece of an
+    unrelated word for multi-piece negatives. Returns None if unresolvable.
     """
-    for k in range(len(tokens) - 1, -1, -1):
-        decoded = processor.tokenizer.decode([tokens[k]])
-        if "up" in decoded.lower():
-            return k
+    transcript = str(row["transcript"])
+    enc = fast_tok(transcript, add_special_tokens=False, return_offsets_mapping=True)
+    content, offsets = enc["input_ids"], enc["offset_mapping"]
+
+    # Where the content tokens sit inside the full decoder sequence (after the
+    # special prefix tokens). Refuse the row if the two tokenizations disagree.
+    n = len(content)
+    n_prefix = next((i for i in range(len(decoder_ids) - n + 1)
+                     if decoder_ids[i:i + n] == content), None)
+    if n_prefix is None:
+        return None
+
+    label = str(row.get("label", ""))
+    if target_val == 1:
+        if label == "vup":
+            # No left word boundary, matching drop_nonadjacent_vup_rows():
+            # types like "s up" come from "whats up".
+            pat = re.escape(str(row["verb_up"])) + r"(?![a-z])"
+            targets = [(m.end() - 2, m.end())
+                       for m in re.finditer(pat, transcript, flags=re.IGNORECASE)]
+        elif label == "subword_up":
+            words = [m.span() for m in _UP_WORD_RE.finditer(transcript)]
+            targets = [(s + m.start(), s + m.end())
+                       for s, e in words for m in re.finditer("up", transcript[s:e].lower())]
+        else:
+            targets = [m.span() for m in _WHOLE_UP_RE.finditer(transcript)]
+        for start, end in targets:
+            for k, (a, b) in enumerate(offsets):
+                if a <= start and b >= end:
+                    piece = fast_tok.decode([content[k]]).strip().lower()
+                    ok = ("up" in piece) if label == "subword_up" else (piece == "up")
+                    if ok:
+                        return n_prefix + k
+                    break
+        return None
+
+    nw = str(row.get("neg_word", "")).strip(".,!?;:\"'").strip()
+    if not nw:
+        return None
+    spans = _whole_word_spans(nw, transcript)
+    if not spans:
+        return None
+    start = spans[0][0]
+    for k, (a, b) in enumerate(offsets):
+        if a <= start < b:
+            return n_prefix + k
     return None
 
 
-def extract_all_layers(df, processor, model, device, n_enc, n_dec, desc=""):
+def extract_all_layers(df, processor, fast_tok, model, device, n_enc, n_dec, desc=""):
     """
     Run one Whisper forward pass per row (audio file) and collect hidden states
     at the 'up' position for all encoder and decoder layers simultaneously.
@@ -471,8 +549,6 @@ def extract_all_layers(df, processor, model, device, n_enc, n_dec, desc=""):
     dec  = [[] for _ in range(n_dec)]
     targets = []
     sources = []
-    up_ids           = find_word_token_ids(processor, "up")
-    neg_word_id_cache = {}   # word string -> set of token ids
 
     for _, row in tqdm(df.iterrows(), total=len(df), desc=desc, unit="utt"):
         try:
@@ -486,10 +562,12 @@ def extract_all_layers(df, processor, model, device, n_enc, n_dec, desc=""):
                 audio, sampling_rate=16000, return_tensors="pt",
             ).input_features.to(device, dtype=torch.float16)
 
-            # Decoder: encode transcript with special tokens
-            decoder_input_ids = processor.tokenizer.encode(
-                row["transcript"], return_tensors="pt", add_special_tokens=True,
-            ).to(device)
+            # Decoder: encode transcript with special tokens. Built with the
+            # same fast tokenizer that resolve_decoder_position() uses for
+            # offsets, so the two can never disagree.
+            decoder_input_ids = fast_tok(
+                str(row["transcript"]), return_tensors="pt", add_special_tokens=True,
+            )["input_ids"].to(device)
 
             with torch.no_grad():
                 outputs = model.model(
@@ -509,37 +587,16 @@ def extract_all_layers(df, processor, model, device, n_enc, n_dec, desc=""):
                 emb = h[0, sf_:ef, :].mean(dim=0).float().cpu().numpy()
                 enc[li].append(emb)
 
-            # ---- Decoder: hidden state at the target token position ----
-            # Positives (target=1): find the "up" token -- for standalone
-            #   "up"/V+up rows this is a fixed token-id lookup (up_ids); for
-            #   subword_up rows the up-containing word (e.g. "update") may
-            #   tokenize to a different BPE piece each time, so its position
-            #   is found dynamically per-row instead (mirrors
-            #   resolve_upword_positions() in create_train_val_test.py).
-            # Negatives (target=0): find the neg_word token so the classifier
-            #   sees genuinely different embeddings for the two classes.
+            # ---- Decoder: hidden state at the row's own target token ----
+            # (see resolve_decoder_position() for how each row type is located)
             tokens     = decoder_input_ids[0].tolist()
             target_val = int(row["target"]) if "target" in row else 1
-            is_subword = row.get("label") == "subword_up"
+            dec_pos    = resolve_decoder_position(fast_tok, tokens, row, target_val)
 
-            target_positions = None
-            if target_val == 1 and is_subword:
-                pos = find_subword_up_position(processor, tokens)
-                target_positions = [pos] if pos is not None else []
-            elif target_val == 1:
-                target_positions = [j for j, t in enumerate(tokens) if t in up_ids]
-            else:
-                nw = str(row.get("neg_word", "")).strip()
-                if nw not in neg_word_id_cache:
-                    neg_word_id_cache[nw] = find_word_token_ids(processor, nw)
-                target_ids = neg_word_id_cache[nw]
-                target_positions = [j for j, t in enumerate(tokens) if t in target_ids]
-
-            if not target_positions:
+            if dec_pos is None:
                 for li in range(n_dec):
                     dec[li].append(None)
             else:
-                dec_pos = target_positions[0]
                 for li in range(n_dec):
                     h = outputs.decoder_hidden_states[li + 1]   # (1, S, d)
                     emb = h[0, dec_pos, :].float().cpu().numpy()
@@ -641,19 +698,24 @@ def train_classifier(X_train, y_train, X_val, y_val, src_val=None):
 # EVALUATION
 # ---------------------------------------------------------------------------
 
-def evaluate_vup(clf, scaler, vup_embs_by_type, vup_counts, layer_idx, component):
+def evaluate_vup(clf, scaler, vup_embs_by_type, vup_counts, layer_idx, component,
+                 test_meta_by_type=None):
+    """test_meta_by_type: optional {vup_type: list of (utt_id, up_start, up_end)}
+    aligned with vup_embs_by_type, so each output row carries its own utterance
+    and "up" interval (exact duration joins, no reconstruction by row order)."""
     rows = []
     for vup_type, embs in vup_embs_by_type.items():
-        valid = [e for e in embs if e is not None]
-        if not valid:
+        meta = (test_meta_by_type or {}).get(vup_type, [None] * len(embs))
+        kept = [(e, m) for e, m in zip(embs, meta) if e is not None]
+        if not kept:
             continue
-        X = np.vstack(valid)
+        X = np.vstack([e for e, _ in kept])
         X_sc  = scaler.transform(X)
         preds = clf.predict(X_sc)
         probs = clf.predict_proba(X_sc)[:, 1]
         lgts  = clf.decision_function(X_sc)
-        for pred, prob, logit in zip(preds, probs, lgts):
-            rows.append({
+        for (_, m), pred, prob, logit in zip(kept, preds, probs, lgts):
+            row = {
                 "layer":           layer_idx,
                 "component":       component,
                 "verb_up":         vup_type,
@@ -661,7 +723,10 @@ def evaluate_vup(clf, scaler, vup_embs_by_type, vup_counts, layer_idx, component
                 "classifier_pred": int(pred),
                 "up_probability":  round(float(prob),  4),
                 "logit":           round(float(logit), 4),
-            })
+            }
+            if m is not None:
+                row["utt_id"], row["up_start"], row["up_end"] = m
+            rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -671,9 +736,13 @@ def evaluate_vup(clf, scaler, vup_embs_by_type, vup_counts, layer_idx, component
 
 def main():
     args = parse_args()
+    if args.subword_only and not args.subword_dataset:
+        sys.exit("--subword-only requires --subword-dataset.")
 
     if args.out_dir is not None:
         out_dir = args.out_dir
+    elif args.subword_only:
+        out_dir = args.data_dir.rstrip("/\\") + "_subword_only"
     elif args.subword_dataset is not None:
         out_dir = args.data_dir.rstrip("/\\") + "_subword"
         log.warning(
@@ -695,6 +764,9 @@ def main():
         )
 
     processor, model = load_model(args.model, args.device)
+    # Fast tokenizer for character offsets; it also builds the decoder input
+    # ids, so positions and inputs always come from the same tokenization.
+    fast_tok = WhisperTokenizerFast.from_pretrained(args.model)
     n_enc = model.config.encoder_layers   # 12 for whisper-small
     n_dec = model.config.decoder_layers   # 12 for whisper-small
 
@@ -742,7 +814,9 @@ def main():
         json.dump(filter_counts, f, indent=2)
     log.info("Filter counts: %s", filter_counts)
 
-    train_df, val_df, test_df, qualifying, vup_counts = build_splits(df, subword_df=subword_df)
+    train_df, val_df, test_df, qualifying, vup_counts, check_df = build_splits(
+        df, subword_df=subword_df, subword_only=args.subword_only,
+    )
 
     # Save train/val/test splits (mirrors create_train_val_test.py's convention
     # for OLMo/BabyLM), so downstream analyses can recover exactly which rows
@@ -752,6 +826,8 @@ def main():
     train_df.to_csv(os.path.join(out_dir, "train.csv"), index=False)
     val_df.to_csv(  os.path.join(out_dir, "val.csv"),   index=False)
     test_df.to_csv( os.path.join(out_dir, "test.csv"),  index=False)
+    if check_df is not None:
+        check_df.to_csv(os.path.join(out_dir, "standalone_check.csv"), index=False)
 
     # Use Dolma corpus frequencies if a pkl is provided; fall back to audio occurrence counts
     if args.corpus_stats_pkl:
@@ -776,13 +852,20 @@ def main():
     # ----------------------------------------------------------------
     log.info("Extracting train embeddings ...")
     enc_train, dec_train, y_train, src_train = extract_all_layers(
-        train_df, processor, model, args.device, n_enc, n_dec, desc="Train"
+        train_df, processor, fast_tok, model, args.device, n_enc, n_dec, desc="Train"
     )
 
     log.info("Extracting val embeddings ...")
     enc_val, dec_val, y_val, src_val = extract_all_layers(
-        val_df, processor, model, args.device, n_enc, n_dec, desc="Val"
+        val_df, processor, fast_tok, model, args.device, n_enc, n_dec, desc="Val"
     )
+
+    enc_check = dec_check = y_check = None
+    if check_df is not None:
+        log.info("Extracting standalone-check embeddings (%d rows) ...", len(check_df))
+        enc_check, dec_check, y_check, _ = extract_all_layers(
+            check_df, processor, fast_tok, model, args.device, n_enc, n_dec, desc="Check"
+        )
 
     # Re-save train/val with per-component survival flags now that extraction
     # has run: a row can succeed for the encoder (pooled over audio frames,
@@ -802,11 +885,13 @@ def main():
     log.info("Extracting test (V+up) embeddings ...")
     test_enc_by_type = {vt: [] for vt in qualifying}
     test_dec_by_type = {vt: [] for vt in qualifying}
+    test_meta_by_type = {}
 
     for vt in qualifying:
         rows = test_df[test_df.verb_up == vt]
+        test_meta_by_type[vt] = list(zip(rows["utt_id"], rows["up_start"], rows["up_end"]))
         enc_t, dec_t, _, _ = extract_all_layers(
-            rows, processor, model, args.device, n_enc, n_dec,
+            rows, processor, fast_tok, model, args.device, n_enc, n_dec,
             desc=f"Test {vt}",
         )
         for li in range(n_enc):
@@ -862,6 +947,24 @@ def main():
 
             clf, scaler, metrics = train_classifier(X_tr, y_tr, X_va, y_va, src_val=src_va)
 
+            check_metrics = {}
+            if y_check is not None:
+                layer_check = enc_check if component == "encoder" else dec_check
+                X_ck, y_ck = layer_arrays(layer_check[li], y_check)
+                if len(X_ck):
+                    X_ck_sc  = scaler.transform(X_ck)
+                    ck_pred  = clf.predict(X_ck_sc)
+                    ck_logit = clf.decision_function(X_ck_sc)
+                    check_metrics = {
+                        "check_n_up":          int((y_ck == 1).sum()),
+                        "check_n_other":       int((y_ck == 0).sum()),
+                        "check_up_acc":        round(float((ck_pred[y_ck == 1] == 1).mean()), 6),
+                        "check_other_acc":     round(float((ck_pred[y_ck == 0] == 0).mean()), 6),
+                        "check_up_mean_logit": round(float(ck_logit[y_ck == 1].mean()), 6),
+                    }
+                    log.info("  Standalone check: up recognized %.3f | other rejected %.3f",
+                             check_metrics["check_up_acc"], check_metrics["check_other_acc"])
+
             layer_meta.append({
                 "layer":            li,
                 "component":        component,
@@ -876,10 +979,12 @@ def main():
                 "val_other_acc":    round(metrics["other_acc"], 6),
                 "val_subword_acc":  round(metrics["subword_acc"], 6) if metrics["n_subword_va"] > 0 else None,
                 "val_subword_n":    metrics["n_subword_va"],
+                **check_metrics,
             })
 
             layer_df = evaluate_vup(
-                clf, scaler, test_per_layer[li], corpus_freq, li, component
+                clf, scaler, test_per_layer[li], corpus_freq, li, component,
+                test_meta_by_type=test_meta_by_type,
             )
             csv_out = os.path.join(comp_dir, f"layer_{li:02d}.csv")
             layer_df.to_csv(csv_out, index=False)

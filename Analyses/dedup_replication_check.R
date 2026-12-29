@@ -257,16 +257,12 @@ attach_predic <- function(df) {
 # Dedup key reconstructed from dataset.csv, matched back by (verb_up, .pos) --
 # same join strategy run_models_parallel.R uses to reattach "up" duration,
 # since all_layers_results.csv itself carries no row identifier.
-dedup_whisper_pos <- function(dataset_path) {
-  ds <- read_csv(dataset_path, show_col_types = FALSE)
-  vup_df <- ds %>% filter(label == "vup")
-  qualifying <- vup_df %>% count(verb_up, name = "n") %>% filter(n >= MIN_FREQ_VUP) %>% pull(verb_up)
-  vup_df %>%
-    filter(verb_up %in% qualifying) %>%
-    group_by(verb_up) %>%
-    slice_head(n = N_TEST_PER_TYPE) %>%
-    mutate(.pos = row_number()) %>%
-    ungroup() %>%
+# Takes the run's own test.csv (the exact filtered rows it scored, in order);
+# an earlier version rebuilt them from the unfiltered dataset.csv, which
+# shifts positions (see whisper_duration.R).
+source("whisper_duration.R")
+dedup_whisper_pos <- function(test_csv) {
+  whisper_test_items(test_csv) %>%
     distinct(verb_up, utt_id, up_start, up_end, .keep_all = TRUE) %>%
     transmute(verb_up = as.character(verb_up), .pos, keep = TRUE)
 }
@@ -282,8 +278,8 @@ dedup_component <- function(df, keep_pos, label) {
 # Subword has no dataset.csv of its own -- same underlying V+up test items as
 # indep, only the classifier differs -- so both conditions reconstruct from
 # the same source (matches fit_whisper_sub_duration_gams.R).
-keep_pos_main <- dedup_whisper_pos("../Data/whisper/dataset.csv")
-keep_pos_sub  <- keep_pos_main
+keep_pos_main <- dedup_whisper_pos("../Data/whisper/test.csv")
+keep_pos_sub  <- dedup_whisper_pos("../Data/whisper_subword/test.csv")
 
 encoder     <- load_whisper_component("../Data/whisper/encoder/all_layers_results.csv", "encoder") %>% dedup_component(keep_pos_main, "encoder") %>% attach_predic()
 decoder     <- load_whisper_component("../Data/whisper/decoder/all_layers_results.csv", "decoder") %>% dedup_component(keep_pos_main, "decoder") %>% attach_predic()
@@ -294,16 +290,13 @@ whisper_all     <- bind_rows(encoder, decoder) %>% mutate(component = factor(com
 whisper_all_sub <- bind_rows(encoder_sub, decoder_sub) %>% mutate(component = factor(component, levels = WH_COMPONENTS))
 
 # "up" duration reconstruction, mirroring run_models_parallel.R's attach_duration()
-recon_duration <- function(dataset_path) {
-  ds <- read_csv(dataset_path, show_col_types = FALSE)
-  vup_df <- ds %>% filter(label == "vup")
-  qualifying <- vup_df %>% count(verb_up, name = "n") %>% filter(n >= MIN_FREQ_VUP) %>% pull(verb_up)
-  vup_df %>% filter(verb_up %in% qualifying) %>% group_by(verb_up) %>% slice_head(n = N_TEST_PER_TYPE) %>%
-    mutate(.pos = row_number(), duration = up_end - up_start) %>% ungroup() %>%
+recon_duration <- function(test_csv) {
+  whisper_test_items(test_csv) %>%
+    mutate(duration = up_end - up_start) %>%
     select(verb_up, .pos, duration) %>% mutate(verb_up = as.character(verb_up))
 }
-rd_main <- recon_duration("../Data/whisper/dataset.csv")
-rd_sub  <- rd_main
+rd_main <- recon_duration("../Data/whisper/test.csv")
+rd_sub  <- recon_duration("../Data/whisper_subword/test.csv")
 
 attach_duration <- function(df, rd) df %>% mutate(verb_up_chr = as.character(verb_up)) %>%
   left_join(rd, by = c("verb_up_chr" = "verb_up", ".pos")) %>% select(-verb_up_chr)
