@@ -1,0 +1,19 @@
+model,component,cond,train_n_positive,train_n_negative,val_n_positive,val_n_negative,check_n_up,check_n_other
+BabyLM 125M,NA,indep,1000,1000,1000,1000,NA,NA
+BabyLM 125M,NA,sub,2000,2000,2000,2000,NA,NA
+BabyLM 125M,NA,subonly,1000,1000,1000,1000,1000,1000
+BabyLM 1.3B,NA,indep,1000,1000,1000,1000,NA,NA
+BabyLM 1.3B,NA,sub,2000,2000,2000,2000,NA,NA
+BabyLM 1.3B,NA,subonly,1000,1000,1000,1000,1000,1000
+BabyLM 350M,NA,indep,1000,1000,1000,1000,NA,NA
+BabyLM 350M,NA,sub,2000,2000,2000,2000,NA,NA
+BabyLM 350M,NA,subonly,1000,1000,1000,1000,1000,1000
+OLMo-3 7B,NA,indep,1000,1000,1000,1000,NA,NA
+OLMo-3 7B,NA,sub,2000,2000,2000,2000,NA,NA
+OLMo-3 7B,NA,subonly,1000,1000,1000,1000,1000,1000
+Whisper,Decoder,indep,1000,1000,1000,1000,NA,NA
+Whisper,Decoder,sub,1686,1686,1696,1696,NA,NA
+Whisper,Decoder,subonly,686,686,696,696,1000,1000
+Whisper,Encoder,indep,1000,1000,1000,1000,NA,NA
+Whisper,Encoder,sub,1775,1775,1775,1775,NA,NA
+Whisper,Encoder,subonly,775,775,775,775,1000,1000

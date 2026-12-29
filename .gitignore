@@ -17,6 +17,7 @@ paper/*
 !paper/.gitignore
 !paper/writeup.pdf
 !paper/prepare_results.R
+!paper/prepare_results_v2.R
 !paper/render-both.sh
 !paper/references.bib
 **/__pycache__/
