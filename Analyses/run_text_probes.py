@@ -1,8 +1,8 @@
 """
 V+up Layer-by-Layer Probes -- one extraction, all three conditions
 ==================================================================
-Replaces running up_independently.py and subwords_containing_up.py (once per
-data directory) with a single pass per model: every unique (sentence, token
+Replaces the v1 scripts up_independently.py and subwords_containing_up.py
+(removed; see git history), which ran once per data directory, with a single pass per model: every unique (sentence, token
 position) needed by any condition is run through the model ONCE, its hidden
 states at every layer are kept in RAM as float16 (lossless: the model itself
 runs in float16), and each layer then trains one probe per condition.

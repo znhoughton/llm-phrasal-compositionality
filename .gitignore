@@ -10,13 +10,12 @@ c4_10B_2B_local/
 hf_cache/
 model_cache/
 # Track the paper source, the rendered PDF and the script that builds its results;
-# ignore everything else under paper/ (figures, logs, the 54 generated results CSVs,
+# ignore everything else under paper/ (figures, logs, generated LaTeX,
 # the submission zip). "paper/*" rather than "paper/": git does not descend into an
 # ignored directory, so a plain "paper/" cannot be negated per file.
 paper/*
 !paper/.gitignore
 !paper/writeup.pdf
-!paper/prepare_results.R
 !paper/prepare_results_v2.R
 !paper/render-both.sh
 !paper/references.bib
@@ -24,7 +23,6 @@ paper/*
 *.pyc
 .ipynb_checkpoints/
 **/.ipynb_checkpoints/
-Analyses/analysis-script.html
 **/all_layers_results.csv
 # Whisper's are small enough (~13MB) to track normally, unlike OLMo/BabyLM's
 !Data/whisper/**/all_layers_results.csv
@@ -46,15 +44,15 @@ model_refit_*.log
 arxiv_v2/
 
 # Per-layer classifier outputs and their diagnostic plots. Nothing reads these back:
-# paper/prepare_results.R reads the all_layers_results.csv aggregate in the same directory,
+# The probe pipeline writes the all_layers_results.csv aggregate in the same directory,
 # which carries identical columns and is simply their concatenation. Keeping both tracked
 # duplicated ~2.7GB for no benefit.
 **/layer_[0-9][0-9].csv
 **/layer_[0-9][0-9]_plot.png
 
-# ...but do track the prepared results the paper is actually built from (~10MB), so the
+# ...but do track the prepared results the paper is actually built from, so the
 # figures and tables can be rebuilt from a clone without the raw data or a GPU.
-!paper/results/
+!paper/results_v2/
 
 
 # The paper source carries the author block in its YAML header, so it is kept out of

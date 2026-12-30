@@ -6,19 +6,20 @@
 # objects are loaded, because the export already holds the posterior
 # summaries, GAM grids/differences, surfaces and per-layer probe metadata.
 #
-# Writes paper/results_v2/. File names follow paper/results/ where the
-# content is the same kind of thing, with the revision's condition layout:
+# Writes paper/results_v2/, one set of files per probe condition:
 #
-#   Exp. 1   (indep,   prepositional-up probe)          *_indep, tbl_exp1_*
-#   Exp. 2   (subonly, up-within-word probe; NEW main)   *_subonly, tbl_exp2_*
-#   Appendix (sub,     old combined probe)               *_combined, tbl_exp2_combined_*
-#   Exp. 3   (Whisper indep)                             *_wh, tbl_exp3_*
-#   Whisper subword appendix (subonly; combined kept)    *_wh_subonly, *_wh_combined
+#   Exp. 1   (indep,   prepositional-up probe)     *_indep, tbl_exp1_*
+#   Exp. 2   (subonly, up-within-word probe)       *_subonly, tbl_exp2_*
+#   Exp. 3   (Whisper indep)                       *_wh, tbl_exp3_*
+#   Whisper subword appendix (Whisper subonly)     *_wh_subonly, tbl_exp3_subonly_*
 #
-# New in v2: val_accuracy_by_layer.csv (every probe, every layer, including
-# the held-out prepositional-up check for the subword-only probes),
-# splits.csv, suppression.csv (recomputed for every condition), and
-# tbl_exp3_*_alone.csv (single-predictor Whisper models).
+# plus val_accuracy_by_layer.csv (every probe, every layer, including the
+# held-out prepositional-up check for the subword-only probes) and splits.csv.
+#
+# The rerun also fits a combined probe (prepositional + up-within-word
+# positives, directory names Data_upsubword / whisper_subword) and Whisper
+# single-predictor models; the paper reports neither, so nothing is built
+# from them here.
 #
 # Run from the project root:  Rscript paper/prepare_results_v2.R
 
@@ -35,9 +36,9 @@ TEXT <- tibble(
   label = c("OLMo-3 7B", "BabyLM 125M", "BabyLM 350M", "BabyLM 1.3B"),
   stem  = c("olmo-3-7b", "babylm__opt-125m", "babylm__opt-350m", "babylm__opt-1.3b"))
 WH <- tibble(comp = c("encoder", "decoder"), label = c("Encoder", "Decoder"))
-TEXT_DIRS <- c(indep = "Data_up", sub = "Data_upsubword", subonly = "Data_upsubword_only")
-WH_DIRS   <- c(indep = "whisper", sub = "whisper_subword", subonly = "whisper_subword_only")
-SUFFIX    <- c(indep = "indep", sub = "combined", subonly = "subonly")
+TEXT_DIRS <- c(indep = "Data_up", subonly = "Data_upsubword_only")
+WH_DIRS   <- c(indep = "whisper", subonly = "whisper_subword_only")
+SUFFIX    <- c(indep = "indep", subonly = "subonly")
 
 fixef <- read_csv(file.path(EXP, "brms_fixef.csv"), show_col_types = FALSE)
 ftp   <- read_csv("Data/ftp_lookup.csv", show_col_types = FALSE) %>% rename(predic = ftp)
@@ -113,19 +114,13 @@ brms_tbl <- function(names_to_labels) {
     select(Model, Parameter, Estimate, Est.Error, Q2.5, Q97.5, `% > 0`)
 }
 for (cond in names(TEXT_DIRS)) {
-  f <- c(indep = "tbl_exp1_joint_final.csv", subonly = "tbl_exp2_joint_final.csv",
-         sub = "tbl_exp2_combined_joint_final.csv")[[cond]]
+  f <- c(indep = "tbl_exp1_joint_final.csv", subonly = "tbl_exp2_joint_final.csv")[[cond]]
   w(brms_tbl(setNames(TEXT$label, paste0(TEXT$key, "_", cond, "_joint_final"))), f)
 }
 for (cond in names(WH_DIRS)) {
-  tag <- c(indep = "exp3", subonly = "exp3_subonly", sub = "exp3_combined")[[cond]]
+  tag <- c(indep = "exp3", subonly = "exp3_subonly")[[cond]]
   w(brms_tbl(setNames(WH$label, paste0("whisper_", WH$comp, "_", cond, "_joint_duration_final"))),
     paste0("tbl_", tag, "_joint_final.csv"))
-  w(bind_rows(
-      brms_tbl(setNames(WH$label, paste0("whisper_", WH$comp, "_", cond, "_freq_alone_duration"))),
-      brms_tbl(setNames(WH$label, paste0("whisper_", WH$comp, "_", cond, "_predic_alone_duration")))) %>%
-      arrange(factor(Model, levels = WH$label)),
-    paste0("tbl_", tag, "_alone.csv"))
 }
 
 # ── GAMs: smooth tables, heatmap grids, high-minus-low differences ────────────
@@ -166,61 +161,19 @@ surface <- function(nm) map_dfr(names(nm), function(n)
   read_csv(file.path(EXP, "surfaces", paste0(n, ".csv")), show_col_types = FALSE) %>%
     transmute(c_log_freq, c_log_predic, label = paste0(nm[[n]], " — final layer"),
               freq_mean, freq_sd, predic_mean, predic_sd, fit, q025, q975))
-exp_tag <- c(indep = "exp1", subonly = "exp2", sub = "exp2_combined")
+exp_tag <- c(indep = "exp1", subonly = "exp2")
 for (cond in names(TEXT_DIRS)) {
   e <- exp_tag[[cond]]
   w(surface(c(olmo_x = "OLMo") %>% setNames(paste0("olmo_", cond, "_joint_final"))),
     paste0("surface_", e, "_joint_olmo.csv"))
   w(surface(setNames(TEXT$label[-1], paste0(TEXT$key[-1], "_", cond, "_joint_final"))),
     paste0("surface_", e, "_joint_blm.csv"))
-  wtag <- c(indep = "exp3", subonly = "exp3_subonly", sub = "exp3_combined")[[cond]]
+  wtag <- c(indep = "exp3", subonly = "exp3_subonly")[[cond]]
   w(surface(setNames(WH$label, paste0("whisper_", WH$comp, "_", cond, "_joint_duration_final"))),
     paste0("surface_", wtag, "_joint_wh.csv"))
 }
 
-# ── Suppression diagnostic for every condition (final layer, joint-model rows)
-message("Suppression table...")
-supp_row <- function(d, label) {
-  rf <- cor(d$logit, d$log_freq); rp <- cor(d$logit, d$log_predic); r12 <- cor(d$log_freq, d$log_predic)
-  weak <- if (abs(rf) < abs(rp)) rf else rp; strong <- if (abs(rf) < abs(rp)) rp else rf
-  tibble(Condition = label, r_freq = rf, r_predic = rp, r_12 = r12, threshold = weak / strong,
-         result = if (r12 > weak / strong) "sign flip" else "stable")
-}
-supp <- bind_rows(
-  map_dfr(names(TEXT_DIRS), function(cond) map_dfr(seq_len(nrow(TEXT)), function(i) {
-    d <- text_slice(TEXT$stem[i], cond); supp_row(d %>% filter(layer == max(layer)),
-                                                  paste(TEXT$label[i], SUFFIX[[cond]]))
-  })),
-  map_dfr(names(WH_DIRS), function(cond) map_dfr(seq_len(nrow(WH)), function(i) {
-    d <- wh_slice(WH$comp[i], cond); supp_row(d %>% filter(layer == max(layer)),
-                                              paste("Whisper", WH$comp[i], SUFFIX[[cond]]))
-  })))
-w(supp, "suppression.csv")
-
-# ── Whisper single-predictor fitted lines (for the subword appendix figure) ───
-# Population-level line (random intercepts excluded, duration at its mean of 0)
-# with 95% intervals from the posterior draws, over the 1st-99th percentile of
-# the predictor in each model's own final-layer data.
-message("Whisper single-predictor lines...")
-alone_lines <- function(cond) map_dfr(seq_len(nrow(WH)), function(i) {
-  comp <- WH$comp[i]
-  fin  <- wh_slice(comp, cond, need_predic = FALSE) %>% filter(layer == max(layer))
-  map_dfr(c(freq = "log_freq", predic = "log_predic"), function(var) {
-    pred <- if (var == "log_freq") "freq" else "predic"
-    dr <- read_csv(file.path(EXP, "draws", sprintf("whisper_%s_%s_%s_alone_duration.csv.gz", comp, cond, pred)),
-                   show_col_types = FALSE)
-    xv <- fin[[var]][is.finite(fin[[var]])]
-    xs <- seq(quantile(xv, 0.01), quantile(xv, 0.99), length.out = 60)
-    fits <- outer(dr$b_Intercept, rep(1, length(xs))) + outer(dr[[paste0("b_", var)]], xs)
-    tibble(panel = WH$label[i], predictor = if (pred == "freq") "Frequency" else "Predictability",
-           x = xs, fit = colMeans(fits),
-           q025 = apply(fits, 2, quantile, 0.025), q975 = apply(fits, 2, quantile, 0.975))
-  })
-})
-w(alone_lines("subonly"), "alone_lines_wh_subonly.csv")
-w(alone_lines("sub"),     "alone_lines_wh_combined.csv")
-
-# ── Unchanged inputs ──────────────────────────────────────────────────────────
-file.copy("paper/results/babylm_train_log.csv", file.path(OUT, "babylm_train_log.csv"), overwrite = TRUE)
+# ── BabyLM training log (unchanged by the rerun; kept in Data/) ──────────────
+file.copy("Data/babylm_train_log.csv", file.path(OUT, "babylm_train_log.csv"), overwrite = TRUE)
 
 message("Done: ", length(list.files(OUT)), " files in ", OUT, "/")

@@ -11,9 +11,10 @@
 #   sub      combined    text: Data_upsubword       Whisper: whisper_subword/
 #   subonly  new Exp. 2  text: Data_upsubword_only  Whisper: whisper_subword_only/
 #
-# Models (formulas, priors, seeds and data filters copied from
+# Models (formulas, priors, seeds and data filters copied from the v1 scripts
 # run_models_parallel.R, fit_whisper_*duration*.R and
-# whisper_alone_duration_models.R, which produced the published results):
+# whisper_alone_duration_models.R, which produced the published results and
+# were removed after the rerun; see git history):
 #   text, per model x condition:
 #     <model>_<cond>_joint_final       brms  logit ~ c_log_freq * c_log_predic + (1 | verb_up), final layer
 #     <model>_<cond>_gam_freq          bam   logit ~ te(log_freq, layer)   + s(verb_up, bs = "re")
@@ -138,7 +139,7 @@ for (cnd in names(WHISPER_CONDS)) {
   # GAM data: duration scaled across both components, as in fit_whisper_*duration_gams.R
   gam_data <- all_dur %>% mutate(c_duration = c(scale(duration))) %>%
     filter(!is.na(log_predic), !is.na(duration))
-  # final-layer data: everything scaled within component, as in run_models_parallel.R
+  # final-layer data: everything scaled within component, as in the v1 run_models_parallel.R
   final <- all_dur %>%
     filter(layer == max(layer), !is.na(duration)) %>%
     group_by(component) %>%

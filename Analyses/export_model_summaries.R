@@ -7,8 +7,9 @@
 #
 #   Rscript export_model_summaries.R
 #
-# Every computation copies the one in paper/prepare_results.R that produced
-# the published results, so the exported numbers mean the same thing:
+# Every computation copies the one in the v1 paper/prepare_results.R (removed
+# after the rerun; see git history) that produced the published results, so
+# the exported numbers mean the same thing:
 #   brms_fixef.csv        fixef() table + % of posterior > 0       (brms_df)
 #   surfaces/<m>.csv      fitted(re_formula = NA) on the 41 x 41 c_log_freq x
 #                         c_log_predic grid, 0 added, 95% bands   (patch_surface_ci)
@@ -101,7 +102,7 @@ surface <- function(model, n, n_pts = 41L) {
 }
 
 # Mean/sd of log_freq and log_predic in the final-layer rows the model was fit
-# on, to put the scaled surface axes back on the log scale. (prepare_results.R
+# on, to put the scaled surface axes back on the log scale. (The v1 prepare_results.R
 # read these from model$data, which holds only the scaled variables, so its
 # Whisper surfaces were left at 0/1: Figure 5's axes were in standard units.)
 # Same rows and transforms as fit_paper_models.R.

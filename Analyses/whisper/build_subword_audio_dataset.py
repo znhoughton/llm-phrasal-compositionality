@@ -1,9 +1,7 @@
 """
 Subword "up" Audio Dataset Builder (Experiment 2 replication for Whisper)
 ==========================================================================
-Sibling script to build_audio_dataset.py, following the same
-one-script-per-condition convention as up_independently.py /
-subwords_containing_up.py for the text models.
+Sibling script to build_audio_dataset.py.
 
 Reads a metadata CSV of segments containing an "up"-within-word match (e.g.
 "update", "upon", "backup") -- found via the same UPWORD_RE/UPWORD_EXCLUDE
