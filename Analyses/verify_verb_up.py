@@ -21,6 +21,13 @@ disagreements rather than being silently kept or dropped.
 Run with PRenv, the env that has spaCy and a CUDA torch:
     .../PRenv/python.exe Analyses/verify_verb_up.py --limit 2000      # smoke test
     .../PRenv/python.exe Analyses/verify_verb_up.py                   # full set
+
+The paper's check (Analyses/tagger_check_v2/) ran on the rerun's test sets, one per tokenizer
+family; --data accepts a test.csv (text or Whisper) or an old all-layers results file:
+    --data Data/v2/olmo-3-7b/Data_up/test.csv        --out Analyses/tagger_check_v2/tagger_agreement_olmo.csv
+    --data Data/v2/babylm/opt-125m/Data_up/test.csv  --out Analyses/tagger_check_v2/tagger_agreement_babylm.csv
+    --data Data/v2/whisper/test.csv                  --out Analyses/tagger_check_v2/tagger_agreement_whisper.csv
+verification_sample_100_v2.csv is the 100-item hand-check sample.
 """
 import argparse
 import os
@@ -65,7 +72,12 @@ def verb_before_up(words, isverb, verb):
 def main():
     args = parse_args()
     df = pd.read_csv(args.data)
-    df = df[df.layer == df.layer.min()][["verb_up", "frequency", "sentence"]].reset_index(drop=True)
+    if "layer" in df:                                  # old all-layers results file
+        df = df[df.layer == df.layer.min()]
+    if "sentence" not in df and "transcript" in df:    # Whisper test.csv
+        df = df.rename(columns={"transcript": "sentence"})
+    keep = [c for c in ("verb_up", "frequency", "sentence", "utt_id") if c in df]
+    df = df[keep].reset_index(drop=True)
     if args.limit:
         df = df.head(args.limit)
     df["verb"] = df.verb_up.astype(str).str.split().str[0]

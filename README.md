@@ -1,12 +1,12 @@
 # llm-phrasal-compositionality
 
-Probing the internal representations of language models to measure holistic storage of English V+*up* phrasal verbs (e.g. *pick up*, *set up*).
+Code and data for *Phrasal Frequency and Predictability Shape the Representation of* Up *in Text and Speech Language Models*. Linear probes test whether language models show a hallmark of item-specific knowledge: the word *up* inside frequent, predictable V+*up* phrases (e.g. *pick up*, *set up*) is represented differently from *up* elsewhere.
 
 > The paper's Quarto source, where every reported number is computed, is withheld while
-> the work is under double-blind review. `paper/writeup.pdf` is the version submitted to
-> ARR (October 2026); it predates the December 2026 rerun described below.
+> the work is under double-blind review. `paper/writeup.pdf` is the current version (anonymous build),
+> revised for CoNLL 2027 and based on the December 2026 rerun described below.
 
-A logistic regression probe is trained layer by layer on hidden states to recognize *up*, then applied to the *up* in V+*up* phrases. The probe's logit measures how similar that *up* is to the trained class: if frequent or predictable phrases are stored holistically, their *up* should look less like *up* on its own. We relate the logit to each phrase's corpus frequency and predictability across every layer of five models: OLMo-3 7B, three BabyLM OPT models, and Whisper-small.
+A logistic regression probe is trained layer by layer on hidden states to recognize *up*, then applied to the *up* in V+*up* phrases. The probe's logit measures how similar that *up* is to the trained class: if frequent or predictable phrases carry item-specific knowledge, their *up* should look less like *up* elsewhere. We relate the logit to each phrase's corpus frequency and predictability across every layer of five models: OLMo-3 7B, three BabyLM OPT models, and Whisper-small.
 
 Three probe conditions are trained for every model:
 
@@ -36,6 +36,7 @@ The `subonly` probes are also scored on a held-out check set of prepositional *u
 │   ├── whisper_duration.R            # attaches the duration of the up segment to Whisper rows
 │   ├── export_model_summaries.R      # fitted models -> small CSVs in results_v2/
 │   ├── verify_verb_up.py             # reviewer check: three independent POS taggers on the test items
+│   ├── tagger_check_v2/              # its output on the rerun's test sets + the 100-item hand-check
 │   └── whisper/
 │       ├── create_dataset.py                # scan GigaSpeech + Common Voice -> candidate metadata CSVs
 │       ├── build_audio_dataset.py           # extract audio + WhisperX alignment (prepositional up, V+up)
@@ -171,6 +172,12 @@ BabyLM has fewer types with a valid predictability value because its corpus (abo
 - rows whose sampled negative word occurs more than once.
 
 See `drop_ambiguous_up_position_rows()`, `drop_nonadjacent_vup_rows()` and `drop_ambiguous_neg_word_rows()`.
+
+---
+
+## Test-item check
+
+`Analyses/verify_verb_up.py` re-tags the word before *up* in every test item with three independent taggers (spaCy, NLTK, a BERT POS model). `Analyses/tagger_check_v2/` holds its output for the OLMo-3, BabyLM and Whisper test sets, plus `verification_sample_100_v2.csv`, a 100-item hand-check. The commands are in the script's docstring.
 
 ---
 
